@@ -5,6 +5,7 @@
 #include "db/CatalogRepository.h"
 #include "services/SchedulerService.h"
 
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -12,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
+#include <QStringListModel>
 #include <QVBoxLayout>
 
 SchedulerPage::SchedulerPage(const UserAccount &user, QWidget *parent)
@@ -124,6 +126,20 @@ SchedulerPage::SchedulerPage(const UserAccount &user, QWidget *parent)
     connect(endTimeEdit, &QTimeEdit::timeChanged, this, &SchedulerPage::updateCalculatedHoursPreview);
     connect(activityTypeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &SchedulerPage::updateCalculatedHoursPreview);
+    connect(courseCodeEdit, &QLineEdit::editingFinished, this, [this]() {
+        const CourseInfo c = CatalogRepository::getCourseByCode(courseCodeEdit->text());
+        if (c.id > 0) {
+            if (courseNameEdit->text().trimmed().isEmpty()) {
+                courseNameEdit->setText(c.name);
+            }
+            for (int i = 0; i < activityTypeCombo->count(); ++i) {
+                if (activityTypeCombo->itemText(i).startsWith(c.defaultActivityType, Qt::CaseInsensitive)) {
+                    activityTypeCombo->setCurrentIndex(i);
+                    break;
+                }
+            }
+        }
+    });
 
     updateCalculatedHoursPreview();
 }
@@ -183,6 +199,24 @@ void SchedulerPage::refresh(const QString &semesterFilter, const QString &deptFi
     const int idx = assignFacultyCombo->findData(prev);
     if (idx >= 0) assignFacultyCombo->setCurrentIndex(idx);
     assignFacultyCombo->blockSignals(false);
+
+    // Refresh catalog autocomplete for course codes and rooms
+    const QString scopeDept = (m_user.role == "HOD") ? m_user.department : "All Departments";
+    QStringList courseCodes;
+    for (const auto &c : CatalogRepository::getCourses(scopeDept)) {
+        courseCodes << c.code;
+    }
+    auto *courseCompleter = new QCompleter(courseCodes, courseCodeEdit);
+    courseCompleter->setCaseSensitivity(Qt::CaseInsensitive);
+    courseCodeEdit->setCompleter(courseCompleter);
+
+    QStringList roomNames;
+    for (const auto &r : CatalogRepository::getRooms()) {
+        roomNames << r.name;
+    }
+    auto *roomCompleter = new QCompleter(roomNames, roomEdit);
+    roomCompleter->setCaseSensitivity(Qt::CaseInsensitive);
+    roomEdit->setCompleter(roomCompleter);
 
     const QString effectiveDept = (m_user.role == "HOD") ? m_user.department : deptFilter;
     const int specificFid = (m_user.role == "Faculty") ? m_user.facultyId : -1;
