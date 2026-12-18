@@ -2,10 +2,42 @@
 #include "AuditRepository.h"
 #include "Security.h"
 
+#include <QDateTime>
+#include <QMap>
 #include <QSqlQuery>
 #include <QVariant>
 
+namespace {
+struct LoginAttemptState {
+    int failures = 0;
+    qint64 lockedUntilEpoch = 0;
+};
+QMap<QString, LoginAttemptState> s_loginAttempts;
+constexpr int kMaxFailedAttempts = 5;
+constexpr qint64 kLockoutSeconds = 30;
+} // namespace
+
+void UserRepository::clearLoginRateLimits() {
+    s_loginAttempts.clear();
+}
+
 bool UserRepository::authenticateUser(const QString &username, const QString &password, UserAccount &outUser) {
+    QString ignored;
+    return authenticateUser(username, password, outUser, ignored);
+}
+
+bool UserRepository::authenticateUser(const QString &username, const QString &password,
+                                      UserAccount &outUser, QString &errorMsg) {
+    const QString key = username.trimmed().toLower();
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    auto &state = s_loginAttempts[key];
+    if (state.lockedUntilEpoch > now) {
+        const qint64 remaining = state.lockedUntilEpoch - now;
+        errorMsg = QString("Too many failed login attempts. Try again in %1s.").arg(remaining);
+        AuditRepository::logAudit(username.trimmed(), "Unknown", "LOGIN_LOCKED", errorMsg);
+        return false;
+    }
+
     QSqlQuery query;
     query.prepare(R"(
         SELECT u.id, u.username, u.password_hash, u.salt, u.role, u.department, u.faculty_id, f.name
@@ -16,6 +48,12 @@ bool UserRepository::authenticateUser(const QString &username, const QString &pa
     query.bindValue(":uname", username.trimmed());
 
     if (!query.exec() || !query.next()) {
+        state.failures++;
+        if (state.failures >= kMaxFailedAttempts) {
+            state.lockedUntilEpoch = now + kLockoutSeconds;
+            state.failures = 0;
+        }
+        errorMsg = "Invalid username or password.";
         AuditRepository::logAudit(username.trimmed(), "Unknown", "LOGIN_FAILED", "Invalid username attempt.");
         return false;
     }
@@ -26,9 +64,19 @@ bool UserRepository::authenticateUser(const QString &username, const QString &pa
 
     bool needsRehash = false;
     if (!Security::verifyPassword(password, storedHash, legacySalt, needsRehash)) {
+        state.failures++;
+        if (state.failures >= kMaxFailedAttempts) {
+            state.lockedUntilEpoch = now + kLockoutSeconds;
+            state.failures = 0;
+            errorMsg = QString("Too many failed login attempts. Locked for %1s.").arg(kLockoutSeconds);
+        } else {
+            errorMsg = "Invalid username or password.";
+        }
         AuditRepository::logAudit(username.trimmed(), query.value(4).toString(), "LOGIN_FAILED", "Incorrect password.");
         return false;
     }
+
+    s_loginAttempts.remove(key);
 
     if (needsRehash) {
         QSqlQuery upgrade;

@@ -63,6 +63,20 @@ private slots:
         QVERIFY(UserRepository::changeOwnPassword(u.id, "StrongPass1", "NewStrong2", err));
         QVERIFY(UserRepository::authenticateUser("newuser", "NewStrong2", u));
     }
+
+    void testLoginRateLimiting() {
+        UserRepository::clearLoginRateLimits();
+        UserAccount u;
+        QString err;
+        for (int i = 0; i < 5; ++i) {
+            QVERIFY(!UserRepository::authenticateUser("admin", "badpass", u, err));
+        }
+        QVERIFY(err.contains("Locked", Qt::CaseInsensitive));
+        // Even correct password is blocked during lockout
+        QVERIFY(!UserRepository::authenticateUser("admin", "admin123", u, err));
+        QVERIFY(err.contains("Too many failed", Qt::CaseInsensitive));
+        UserRepository::clearLoginRateLimits();
+    }
 };
 
 QTEST_MAIN(SecurityTests)

@@ -159,10 +159,11 @@ void LoginDialog::handleLogin() {
         return;
     }
 
-    if (UserRepository::authenticateUser(user, pass, m_user)) {
+    QString err;
+    if (UserRepository::authenticateUser(user, pass, m_user, err)) {
         accept();
     } else {
-        errorLabel->setText("Invalid username or password.");
+        errorLabel->setText(err.isEmpty() ? "Invalid username or password." : err);
         errorLabel->show();
         passwordEdit->clear();
         passwordEdit->setFocus();
