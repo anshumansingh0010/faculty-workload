@@ -5,7 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-option(ENABLE_DEMO_BUTTONS "Show quick-fill demo credential buttons on LoginDialog" ON)
+set(_default_demo_buttons ON)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(_default_demo_buttons OFF)
+endif()
+option(ENABLE_DEMO_BUTTONS "Show quick-fill demo credential buttons on LoginDialog" ${_default_demo_buttons})
 option(BUILD_TESTING "Build unit tests" ON)
 
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Sql PrintSupport Test)
