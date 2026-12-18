@@ -1,5 +1,6 @@
 #include "AdminUsersPage.h"
 #include "db/AuditRepository.h"
+#include "db/CatalogRepository.h"
 #include "db/DatabaseManager.h"
 #include "db/UserRepository.h"
 
@@ -34,7 +35,6 @@ AdminUsersPage::AdminUsersPage(const UserAccount &user, QWidget *parent)
     newRoleCombo->addItems({"Faculty", "HOD", "Admin"});
 
     newUserDeptCombo = new QComboBox();
-    newUserDeptCombo->addItems({"Computer Science", "Electronics", "Mechanical", "Mathematics", "Physics"});
     newUserDeptCombo->setEditable(true);
 
     newUserFacultyCombo = new QComboBox();
@@ -90,6 +90,15 @@ AdminUsersPage::AdminUsersPage(const UserAccount &user, QWidget *parent)
 }
 
 void AdminUsersPage::refresh(const QList<Faculty> &allFaculty) {
+    const QString prevDept = newUserDeptCombo->currentText();
+    newUserDeptCombo->blockSignals(true);
+    newUserDeptCombo->clear();
+    for (const auto &d : CatalogRepository::getDepartments()) {
+        newUserDeptCombo->addItem(d.name);
+    }
+    if (!prevDept.isEmpty()) newUserDeptCombo->setCurrentText(prevDept);
+    newUserDeptCombo->blockSignals(false);
+
     const int prev = newUserFacultyCombo->currentData().toInt();
     newUserFacultyCombo->blockSignals(true);
     newUserFacultyCombo->clear();

@@ -3,6 +3,7 @@
 #include "db/CatalogRepository.h"
 #include "db/FacultyRepository.h"
 #include "services/WorkloadService.h"
+#include "ui/ThemeManager.h"
 #include "ui/widgets/DepartmentChartWidget.h"
 
 #include <QDialog>
@@ -63,7 +64,6 @@ DashboardPage::DashboardPage(const UserAccount &user, QWidget *parent)
     facultyNameEdit->setPlaceholderText("e.g., Dr. Priya Nair");
 
     departmentCombo = new QComboBox();
-    departmentCombo->addItems({"Computer Science", "Electronics", "Mechanical", "Mathematics", "Physics"});
     departmentCombo->setEditable(true);
 
     designationCombo = new QComboBox();
@@ -187,7 +187,25 @@ void DashboardPage::refresh(const QString &semesterFilter, const QString &deptFi
         summaryTable->setItem(i, 3, new QTableWidgetItem(QString::number(ws.courseCount)));
         summaryTable->setItem(i, 4, new QTableWidgetItem(QString::number(ws.rawHours, 'f', 1)));
         summaryTable->setItem(i, 5, new QTableWidgetItem(QString::number(ws.effectiveHours, 'f', 2)));
-        summaryTable->setItem(i, 6, new QTableWidgetItem(QString::number(ws.effectiveCapacity, 'f', 1)));
+
+        auto *capItem = new QTableWidgetItem(
+            ws.approvedReductionHours > 0.0
+                ? QString("%1 (%2 - %3)").arg(ws.effectiveCapacity, 0, 'f', 1)
+                                         .arg(ws.maxHours, 0, 'f', 1)
+                                         .arg(ws.approvedReductionHours, 0, 'f', 1)
+                : QString::number(ws.effectiveCapacity, 'f', 1)
+        );
+        if (ws.approvedReductionHours > 0.0) {
+            capItem->setToolTip(QString("Base capacity %1 hrs - %2 hrs approved reduction")
+                                   .arg(ws.maxHours, 0, 'f', 1)
+                                   .arg(ws.approvedReductionHours, 0, 'f', 1));
+        }
+        summaryTable->setItem(i, 6, capItem);
+
+        const bool dark = (ThemeManager::currentTheme() == ThemeManager::Theme::Dark);
+        const QString barBg = dark ? "#1E293B" : "#F8FAFC";
+        const QString barBorder = dark ? "#334155" : "#CBD5E1";
+        const QString barText = dark ? "#F8FAFC" : "#0F172A";
 
         auto *bar = new QProgressBar();
         bar->setRange(0, 100);
@@ -195,9 +213,9 @@ void DashboardPage::refresh(const QString &semesterFilter, const QString &deptFi
         bar->setFormat(QString("%1% (%2)").arg(util, 0, 'f', 0).arg(statusText));
         bar->setAlignment(Qt::AlignCenter);
         bar->setStyleSheet(QString(
-            "QProgressBar { border: 1px solid #CBD5E1; border-radius: 5px; text-align: center; font-weight: bold; background: #F8FAFC; color: #0F172A; }"
+            "QProgressBar { border: 1px solid %2; border-radius: 5px; text-align: center; font-weight: bold; background: %3; color: %4; }"
             "QProgressBar::chunk { background-color: %1; border-radius: 4px; }"
-        ).arg(barColor));
+        ).arg(barColor, barBorder, barBg, barText));
 
         summaryTable->setCellWidget(i, 7, bar);
     }
