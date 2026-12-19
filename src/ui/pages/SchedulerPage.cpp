@@ -22,9 +22,11 @@ SchedulerPage::SchedulerPage(const UserAccount &user, QWidget *parent)
     p1Layout->setContentsMargins(0, 0, 0, 0);
     p1Layout->setSpacing(12);
 
-    scheduleFormGroup = new QGroupBox("Schedule Course (Faculty + Room Clash Checked)");
+    scheduleFormGroup = new QGroupBox("Schedule Course / Duty");
     scheduleFormGroup->setFixedWidth(360);
     auto *schForm = new QFormLayout(scheduleFormGroup);
+    schForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    schForm->setSpacing(7);
 
     assignFacultyCombo = new QComboBox();
     courseCodeEdit = new QLineEdit();
@@ -92,7 +94,17 @@ SchedulerPage::SchedulerPage(const UserAccount &user, QWidget *parent)
         "Faculty", "Course", "Type", "Day & Time",
         "Room", "Raw Hrs", "Eff. Hrs", "Semester"
     });
-    assignmentsTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    auto *ahdr = assignmentsTable->horizontalHeader();
+    ahdr->setSectionResizeMode(0, QHeaderView::Stretch);
+    ahdr->setSectionResizeMode(1, QHeaderView::Stretch);
+    ahdr->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    ahdr->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    ahdr->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+    ahdr->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    ahdr->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+    ahdr->setSectionResizeMode(7, QHeaderView::ResizeToContents);
+    assignmentsTable->verticalHeader()->setVisible(false);
+    assignmentsTable->setAlternatingRowColors(true);
     assignmentsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     assignmentsTable->setSelectionMode(QAbstractItemView::SingleSelection);
     assignmentsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);

@@ -15,12 +15,11 @@ void DepartmentChartWidget::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    const bool dark = (ThemeManager::currentTheme() == ThemeManager::Theme::Dark);
-    const QColor bgColor = dark ? QColor("#111827") : Qt::white;
-    const QColor titleColor = dark ? QColor("#F1F5F9") : QColor("#0F172A");
-    const QColor labelColor = dark ? QColor("#CBD5E1") : QColor("#334155");
-    const QColor trackColor = dark ? QColor("#1E293B") : QColor("#F1F5F9");
-    const QColor emptyColor = dark ? QColor("#94A3B8") : QColor("#64748B");
+    const QColor bgColor = Qt::white;
+    const QColor titleColor = QColor("#0F172A");
+    const QColor labelColor = QColor("#475569");
+    const QColor trackColor = QColor("#F1F5F9");
+    const QColor emptyColor = QColor("#64748B");
 
     p.fillRect(rect(), bgColor);
 

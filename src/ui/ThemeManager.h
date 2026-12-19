@@ -3,16 +3,17 @@
 
 #include <QString>
 
+class QApplication;
 class QWidget;
 
 class ThemeManager {
 public:
-    enum class Theme { Light, Dark };
+    enum class Theme { Light };
 
-    static Theme currentTheme();
-    static void setTheme(Theme theme);
+    static Theme currentTheme() { return Theme::Light; }
+    static void applyToApplication(QApplication &app);
     static void applyToWidget(QWidget *widget);
-    static QString styleSheet(Theme theme);
+    static QString styleSheet();
 };
 
 #endif // THEMEMANAGER_H

@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -22,6 +23,9 @@ CatalogPage::CatalogPage(const UserAccount &user, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
 
     auto *tabs = new QTabWidget();
+    tabs->setDocumentMode(true);
+    tabs->tabBar()->setDrawBase(false);
+    tabs->tabBar()->setExpanding(false);
     tabs->addTab(createSemestersTab(), "Semesters");
     tabs->addTab(createCoursesTab(), "Courses");
     tabs->addTab(createRoomsTab(), "Rooms & Labs");
@@ -53,8 +57,11 @@ QWidget* CatalogPage::createSemestersTab() {
 
     auto *right = new QVBoxLayout();
     semTable = new QTableWidget(0, 4);
-    semTable->setHorizontalHeaderLabels({"Semester", "Start Date", "End Date", "Status"});
+    semTable->setHorizontalHeaderLabels({"SEMESTER", "START DATE", "END DATE", "STATUS"});
     semTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    semTable->verticalHeader()->setVisible(false);
+    semTable->setShowGrid(false);
+    semTable->setAlternatingRowColors(true);
     semTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     semTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
@@ -120,8 +127,11 @@ QWidget* CatalogPage::createDepartmentsTab() {
 
     auto *right = new QVBoxLayout();
     deptTable = new QTableWidget(0, 2);
-    deptTable->setHorizontalHeaderLabels({"Department Name", "Code"});
+    deptTable->setHorizontalHeaderLabels({"DEPARTMENT NAME", "CODE"});
     deptTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    deptTable->verticalHeader()->setVisible(false);
+    deptTable->setShowGrid(false);
+    deptTable->setAlternatingRowColors(true);
     deptTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     deptTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
@@ -178,8 +188,11 @@ QWidget* CatalogPage::createActivityTypesTab() {
 
     auto *right = new QVBoxLayout();
     actTable = new QTableWidget(0, 3);
-    actTable->setHorizontalHeaderLabels({"Activity Type", "Weight Factor", "Color Hex"});
+    actTable->setHorizontalHeaderLabels({"ACTIVITY TYPE", "WEIGHT FACTOR", "COLOR HEX"});
     actTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    actTable->verticalHeader()->setVisible(false);
+    actTable->setShowGrid(false);
+    actTable->setAlternatingRowColors(true);
     actTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     actTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
@@ -243,8 +256,11 @@ QWidget* CatalogPage::createRoomsTab() {
 
     auto *right = new QVBoxLayout();
     roomTable = new QTableWidget(0, 5);
-    roomTable->setHorizontalHeaderLabels({"Room", "Building", "Capacity", "Type", "Equipment"});
+    roomTable->setHorizontalHeaderLabels({"ROOM", "BUILDING", "CAPACITY", "TYPE", "EQUIPMENT"});
     roomTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    roomTable->verticalHeader()->setVisible(false);
+    roomTable->setShowGrid(false);
+    roomTable->setAlternatingRowColors(true);
     roomTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     roomTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
@@ -317,8 +333,11 @@ QWidget* CatalogPage::createCoursesTab() {
 
     auto *right = new QVBoxLayout();
     courseTable = new QTableWidget(0, 6);
-    courseTable->setHorizontalHeaderLabels({"Code", "Title", "Department", "Default Duty", "Enroll", "Room Type"});
+    courseTable->setHorizontalHeaderLabels({"CODE", "TITLE", "DEPARTMENT", "DEFAULT DUTY", "ENROLL", "ROOM TYPE"});
     courseTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    courseTable->verticalHeader()->setVisible(false);
+    courseTable->setShowGrid(false);
+    courseTable->setAlternatingRowColors(true);
     courseTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     courseTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
 

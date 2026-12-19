@@ -132,16 +132,15 @@ int RequestsPage::refresh(const QString &deptFilter, const QList<Faculty> &scope
 
         auto *statusItem = new QTableWidgetItem(r.status);
         statusItem->setTextAlignment(Qt::AlignCenter);
-        const bool dark = (ThemeManager::currentTheme() == ThemeManager::Theme::Dark);
         if (r.status == "Approved") {
-            statusItem->setBackground(QBrush(QColor(dark ? "#14532D" : "#DCFCE7")));
-            statusItem->setForeground(QBrush(QColor(dark ? "#BBF7D0" : "#166534")));
+            statusItem->setBackground(QBrush(QColor("#DCFCE7")));
+            statusItem->setForeground(QBrush(QColor("#166534")));
         } else if (r.status == "Rejected") {
-            statusItem->setBackground(QBrush(QColor(dark ? "#7F1D1D" : "#FEE2E2")));
-            statusItem->setForeground(QBrush(QColor(dark ? "#FECACA" : "#991B1B")));
+            statusItem->setBackground(QBrush(QColor("#FEE2E2")));
+            statusItem->setForeground(QBrush(QColor("#991B1B")));
         } else {
-            statusItem->setBackground(QBrush(QColor(dark ? "#78350F" : "#FEF3C7")));
-            statusItem->setForeground(QBrush(QColor(dark ? "#FDE68A" : "#92400E")));
+            statusItem->setBackground(QBrush(QColor("#FEF3C7")));
+            statusItem->setForeground(QBrush(QColor("#92400E")));
         }
 
         requestsTable->setItem(i, 0, facItem);

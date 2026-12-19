@@ -107,14 +107,10 @@ void TimetablePage::refresh(const QString &semesterFilter, const QList<Faculty> 
 }
 
 void TimetablePage::refreshGrid() {
-    const bool dark = (ThemeManager::currentTheme() == ThemeManager::Theme::Dark);
-    const QColor slotBg = dark ? QColor("#1E293B") : QColor("#F8FAFC");
-    const QColor slotFg = dark ? QColor("#CBD5E1") : QColor("#334155");
-
     for (int r = 0; r < TimetableGridWidget::kSlotCount; ++r) {
         if (auto *timeCell = timetableGrid->item(r, 0)) {
-            timeCell->setBackground(QBrush(slotBg));
-            timeCell->setForeground(QBrush(slotFg));
+            timeCell->setBackground(QBrush(QColor("#F8FAFC")));
+            timeCell->setForeground(QBrush(QColor("#475569")));
         }
         for (int c = 1; c <= 6; ++c) {
             timetableGrid->setItem(r, c, new QTableWidgetItem(""));

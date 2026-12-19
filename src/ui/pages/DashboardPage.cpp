@@ -3,113 +3,150 @@
 #include "db/CatalogRepository.h"
 #include "db/FacultyRepository.h"
 #include "services/WorkloadService.h"
-#include "ui/ThemeManager.h"
 #include "ui/widgets/DepartmentChartWidget.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
-#include <QProgressBar>
+#include <QSplitter>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 DashboardPage::DashboardPage(const UserAccount &user, QWidget *parent)
     : QWidget(parent), m_user(user) {
-    auto *p0Layout = new QVBoxLayout(this);
-    p0Layout->setContentsMargins(0, 0, 0, 0);
-    p0Layout->setSpacing(12);
+    auto *rootLayout = new QHBoxLayout(this);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setSpacing(10);
 
-    auto *kpiRow = new QHBoxLayout();
-    kpiRow->setSpacing(12);
+    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setChildrenCollapsible(false);
 
-    auto makeKpiCard = [&](const QString &title, QLabel *&valLabel, const QString &accentColor) {
-        auto *card = new QFrame();
-        card->setProperty("class", "Card");
-        auto *cl = new QVBoxLayout(card);
-        cl->setContentsMargins(14, 12, 14, 12);
-        auto *t = new QLabel(title);
-        t->setStyleSheet("color: #64748B; font-size: 11px; font-weight: bold;");
-        valLabel = new QLabel("0");
-        valLabel->setStyleSheet(QString("color: %1; font-size: 22px; font-weight: bold;").arg(accentColor));
-        cl->addWidget(t);
-        cl->addWidget(valLabel);
-        kpiRow->addWidget(card);
-    };
+    // ========================================================================
+    // LEFT PANE (~32%): STACKED COMPACT FORM
+    // ========================================================================
+    auto *leftPane = new QWidget();
+    auto *leftLayout = new QVBoxLayout(leftPane);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(8);
 
-    makeKpiCard("ACTIVE FACULTY", kpiFacultyValue, "#2563EB");
-    makeKpiCard("AVG UTILIZATION", kpiAvgUtilValue, "#2563EB");
-    makeKpiCard("OVERLOADED FACULTY", kpiOverloadValue, "#DC2626");
-    makeKpiCard("PENDING REQUESTS", kpiPendingReqValue, "#D97706");
-    p0Layout->addLayout(kpiRow);
-
-    auto *chartCard = new QFrame();
-    chartCard->setProperty("class", "Card");
-    auto *chartLayout = new QVBoxLayout(chartCard);
-    chartLayout->setContentsMargins(8, 8, 8, 8);
-    deptChart = new DepartmentChartWidget();
-    chartLayout->addWidget(deptChart);
-    p0Layout->addWidget(chartCard);
-
-    auto *p0Split = new QHBoxLayout();
-    p0Split->setSpacing(12);
-
-    facultyRegGroup = new QGroupBox("Register New Faculty");
-    facultyRegGroup->setFixedWidth(300);
+    facultyRegGroup = new QGroupBox("Register Faculty Member");
     auto *facForm = new QFormLayout(facultyRegGroup);
+    facForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    facForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    facForm->setSpacing(8);
 
     facultyNameEdit = new QLineEdit();
     facultyNameEdit->setPlaceholderText("e.g., Dr. Priya Nair");
 
     departmentCombo = new QComboBox();
     departmentCombo->setEditable(true);
+    departmentCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
     designationCombo = new QComboBox();
     designationCombo->addItems({"Professor", "Associate Professor", "Assistant Professor", "Lecturer"});
+    designationCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
     maxHoursSpin = new QDoubleSpinBox();
     maxHoursSpin->setRange(1.0, 40.0);
     maxHoursSpin->setValue(16.0);
     maxHoursSpin->setSuffix(" hrs/wk");
+    maxHoursSpin->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
-    auto *addFacultyBtn = new QPushButton("Add Faculty Member");
+    auto *addFacultyBtn = new QPushButton("Register Faculty");
     addFacultyBtn->setProperty("class", "PrimaryBtn");
+    addFacultyBtn->setCursor(Qt::PointingHandCursor);
 
     facForm->addRow("Name:", facultyNameEdit);
     facForm->addRow("Department:", departmentCombo);
     facForm->addRow("Designation:", designationCombo);
     facForm->addRow("Max Load:", maxHoursSpin);
-    facForm->addRow(addFacultyBtn);
+    facForm->addRow("", addFacultyBtn);
 
-    auto *sumRight = new QVBoxLayout();
+    leftLayout->addWidget(facultyRegGroup);
+    leftLayout->addStretch();
+
+    // ========================================================================
+    // RIGHT PANE (~68%): SUMMARY STATUS LINE + NATIVE FOLDER TABS + TABLE
+    // ========================================================================
+    auto *rightPane = new QWidget();
+    auto *rightLayout = new QVBoxLayout(rightPane);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(6);
+
+    statusLineLabel = new QLabel("Showing Faculty: 0  |  Overloaded: 0  |  Pending Requests: 0  |  Total Effective Load: 0.0 hrs/wk");
+    statusLineLabel->setProperty("class", "StatusLine");
+    rightLayout->addWidget(statusLineLabel);
+
+    auto *tabs = new QTabWidget();
+
+    // Tab 1: Workload Summary Table
+    auto *summaryTab = new QWidget();
+    auto *sumTabLayout = new QVBoxLayout(summaryTab);
+    sumTabLayout->setContentsMargins(4, 4, 4, 4);
+    sumTabLayout->setSpacing(6);
+
     summaryTable = new QTableWidget();
     summaryTable->setColumnCount(8);
     summaryTable->setHorizontalHeaderLabels({
         "Faculty Name", "Department", "Designation", "Courses",
         "Raw Hrs", "Eff. Hrs", "Max Cap", "Utilization & Status"
     });
-    summaryTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    auto *hdr = summaryTable->horizontalHeader();
+    hdr->setSectionResizeMode(0, QHeaderView::Stretch);
+    hdr->setSectionResizeMode(1, QHeaderView::Stretch);
+    hdr->setSectionResizeMode(2, QHeaderView::Interactive);
+    summaryTable->setColumnWidth(2, 135);
+    hdr->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    hdr->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+    hdr->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    hdr->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+    hdr->setSectionResizeMode(7, QHeaderView::Fixed);
+    summaryTable->setColumnWidth(7, 170);
+    hdr->setMinimumSectionSize(65);
+
+    summaryTable->verticalHeader()->setVisible(false);
+    summaryTable->setShowGrid(true);
+    summaryTable->setAlternatingRowColors(true);
     summaryTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     summaryTable->setSelectionMode(QAbstractItemView::SingleSelection);
     summaryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
     auto *sumActions = new QHBoxLayout();
-    editFacultyBtn = new QPushButton("Edit Selected Faculty");
+    editFacultyBtn = new QPushButton("Edit Selected");
     editFacultyBtn->setProperty("class", "SecondaryBtn");
-    deleteFacultyBtn = new QPushButton("Remove Selected Faculty");
+    editFacultyBtn->setCursor(Qt::PointingHandCursor);
+    deleteFacultyBtn = new QPushButton("Remove Selected");
     deleteFacultyBtn->setProperty("class", "DangerBtn");
+    deleteFacultyBtn->setCursor(Qt::PointingHandCursor);
     sumActions->addWidget(editFacultyBtn);
     sumActions->addWidget(deleteFacultyBtn);
     sumActions->addStretch();
 
-    sumRight->addWidget(summaryTable);
-    sumRight->addLayout(sumActions);
+    sumTabLayout->addWidget(summaryTable, 1);
+    sumTabLayout->addLayout(sumActions);
 
-    p0Split->addWidget(facultyRegGroup);
-    p0Split->addLayout(sumRight, 1);
-    p0Layout->addLayout(p0Split, 1);
+    // Tab 2: Department Utilization Chart
+    auto *chartTab = new QWidget();
+    auto *chartTabLayout = new QVBoxLayout(chartTab);
+    chartTabLayout->setContentsMargins(6, 6, 6, 6);
+    deptChart = new DepartmentChartWidget();
+    chartTabLayout->addWidget(deptChart);
+
+    tabs->addTab(summaryTab, "Workload Summary");
+    tabs->addTab(chartTab, "Department Utilization");
+
+    rightLayout->addWidget(tabs, 1);
+
+    splitter->addWidget(leftPane);
+    splitter->addWidget(rightPane);
+    splitter->setStretchFactor(0, 32);
+    splitter->setStretchFactor(1, 68);
+    splitter->setSizes({340, 760});
+
+    rootLayout->addWidget(splitter);
 
     connect(addFacultyBtn, &QPushButton::clicked, this, &DashboardPage::onAddFaculty);
     connect(editFacultyBtn, &QPushButton::clicked, this, &DashboardPage::onEditFaculty);
@@ -131,7 +168,18 @@ void DashboardPage::applyRbac() {
 }
 
 void DashboardPage::setPendingRequestsCount(int count) {
-    kpiPendingReqValue->setText(QString::number(count));
+    m_pendingRequests = count;
+    updateStatusLine();
+}
+
+void DashboardPage::updateStatusLine() {
+    statusLineLabel->setText(
+        QString("Showing Faculty: %1  |  Overloaded: %2  |  Pending Requests: %3  |  Total Effective Load: %4 hrs/wk")
+            .arg(m_facultyCount)
+            .arg(m_overloadedCount)
+            .arg(m_pendingRequests)
+            .arg(m_totalEffectiveHours, 0, 'f', 1)
+    );
 }
 
 void DashboardPage::refresh(const QString &semesterFilter, const QString &deptFilter, const QString &searchQuery) {
@@ -155,27 +203,29 @@ void DashboardPage::refresh(const QString &semesterFilter, const QString &deptFi
 
     int overloadedCount = 0;
     double sumEff = 0.0;
-    double sumMax = 0.0;
 
     for (int i = 0; i < summaries.size(); ++i) {
         const auto &ws = summaries[i];
         sumEff += ws.effectiveHours;
-        sumMax += ws.effectiveCapacity;
 
         const double util = (ws.effectiveCapacity > 0) ? (ws.effectiveHours / ws.effectiveCapacity) * 100.0 : 0.0;
         QString statusText;
-        QString barColor;
+        QString pillBg;
+        QString pillFg;
 
         if (ws.effectiveHours > ws.effectiveCapacity) {
-            statusText = "OVERLOADED";
-            barColor = "#DC2626";
+            statusText = "Overloaded";
+            pillBg = "#FEF2F2";
+            pillFg = "#B91C1C";
             overloadedCount++;
         } else if (ws.effectiveHours >= 0.8 * ws.effectiveCapacity) {
             statusText = "Optimal";
-            barColor = "#16A34A";
+            pillBg = "#F0FDF4";
+            pillFg = "#15803D";
         } else {
             statusText = "Underloaded";
-            barColor = "#2563EB";
+            pillBg = "#EFF6FF";
+            pillFg = "#1D4ED8";
         }
 
         auto *nameItem = new QTableWidgetItem(ws.name);
@@ -202,28 +252,35 @@ void DashboardPage::refresh(const QString &semesterFilter, const QString &deptFi
         }
         summaryTable->setItem(i, 6, capItem);
 
-        const bool dark = (ThemeManager::currentTheme() == ThemeManager::Theme::Dark);
-        const QString barBg = dark ? "#1E293B" : "#F8FAFC";
-        const QString barBorder = dark ? "#334155" : "#CBD5E1";
-        const QString barText = dark ? "#F8FAFC" : "#0F172A";
+        auto *statusCell = new QWidget();
+        statusCell->setStyleSheet("background: transparent;");
+        auto *statusLayout = new QHBoxLayout(statusCell);
+        statusLayout->setContentsMargins(6, 2, 6, 2);
+        statusLayout->setSpacing(6);
 
-        auto *bar = new QProgressBar();
-        bar->setRange(0, 100);
-        bar->setValue(qMin(100, static_cast<int>(util)));
-        bar->setFormat(QString("%1% (%2)").arg(util, 0, 'f', 0).arg(statusText));
-        bar->setAlignment(Qt::AlignCenter);
-        bar->setStyleSheet(QString(
-            "QProgressBar { border: 1px solid %2; border-radius: 5px; text-align: center; font-weight: bold; background: %3; color: %4; }"
-            "QProgressBar::chunk { background-color: %1; border-radius: 4px; }"
-        ).arg(barColor, barBorder, barBg, barText));
+        auto *pctLabel = new QLabel(QString("%1%").arg(util, 0, 'f', 0));
+        pctLabel->setStyleSheet("color: #1E293B; font-weight: 600; font-size: 12px; background: transparent;");
+        pctLabel->setMinimumWidth(34);
 
-        summaryTable->setCellWidget(i, 7, bar);
+        auto *pillLabel = new QLabel(statusText);
+        pillLabel->setAlignment(Qt::AlignCenter);
+        pillLabel->setStyleSheet(QString(
+            "background-color: %1; color: %2; border-radius: 9px; "
+            "padding: 2px 8px; font-size: 11px; font-weight: 600;"
+        ).arg(pillBg, pillFg));
+
+        statusLayout->addWidget(pctLabel);
+        statusLayout->addWidget(pillLabel);
+        statusLayout->addStretch();
+
+        summaryTable->setRowHeight(i, 32);
+        summaryTable->setCellWidget(i, 7, statusCell);
     }
 
-    const double avgUtil = (sumMax > 0) ? (sumEff / sumMax) * 100.0 : 0.0;
-    kpiFacultyValue->setText(QString::number(summaries.size()));
-    kpiAvgUtilValue->setText(QString("%1%").arg(avgUtil, 0, 'f', 1));
-    kpiOverloadValue->setText(QString::number(overloadedCount));
+    m_facultyCount = summaries.size();
+    m_overloadedCount = overloadedCount;
+    m_totalEffectiveHours = sumEff;
+    updateStatusLine();
 
     deptChart->setStats(WorkloadService::getDepartmentStats(semesterFilter, effectiveDept));
 }
@@ -259,7 +316,7 @@ void DashboardPage::onEditFaculty() {
     const QString currentName = summaryTable->item(row, 0)->text();
     const QString currentDept = summaryTable->item(row, 1)->text();
     const QString currentDesig = summaryTable->item(row, 2)->text();
-    const double currentMax = summaryTable->item(row, 6)->text().toDouble();
+    const double currentMax = summaryTable->item(row, 6)->text().split(" ").first().toDouble();
 
     QDialog dialog(this);
     dialog.setWindowTitle("Edit Faculty Profile");

@@ -30,22 +30,25 @@ private slots:
 
 private:
     void applyRbac();
+    void updateStatusLine();
 
     UserAccount m_user;
-    QLabel *kpiFacultyValue;
-    QLabel *kpiAvgUtilValue;
-    QLabel *kpiOverloadValue;
-    QLabel *kpiPendingReqValue;
-    DepartmentChartWidget *deptChart;
+    int m_facultyCount = 0;
+    int m_overloadedCount = 0;
+    int m_pendingRequests = 0;
+    double m_totalEffectiveHours = 0.0;
 
-    QGroupBox *facultyRegGroup;
-    QLineEdit *facultyNameEdit;
-    QComboBox *departmentCombo;
-    QComboBox *designationCombo;
-    QDoubleSpinBox *maxHoursSpin;
-    QTableWidget *summaryTable;
-    QPushButton *editFacultyBtn;
-    QPushButton *deleteFacultyBtn;
+    QLabel *statusLineLabel = nullptr;
+    DepartmentChartWidget *deptChart = nullptr;
+
+    QGroupBox *facultyRegGroup = nullptr;
+    QLineEdit *facultyNameEdit = nullptr;
+    QComboBox *departmentCombo = nullptr;
+    QComboBox *designationCombo = nullptr;
+    QDoubleSpinBox *maxHoursSpin = nullptr;
+    QTableWidget *summaryTable = nullptr;
+    QPushButton *editFacultyBtn = nullptr;
+    QPushButton *deleteFacultyBtn = nullptr;
 };
 
 #endif // DASHBOARDPAGE_H
