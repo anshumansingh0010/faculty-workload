@@ -17,6 +17,7 @@ public:
 
     static bool backupDatabase(const QString &destPath, QString &errorMsg);
     static bool restoreDatabase(const QString &srcPath, QString &errorMsg);
+    static void loadSampleData();
 
 private:
     static bool openAndMigrate(const QString &dbPath, bool isMemory);

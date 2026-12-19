@@ -465,6 +465,10 @@ bool DatabaseManager::restoreDatabase(const QString &srcPath, QString &errorMsg)
     return true;
 }
 
+void DatabaseManager::loadSampleData() {
+    seedInitialDataIfEmpty();
+}
+
 void DatabaseManager::seedInitialDataIfEmpty() {
     QSqlQuery checkUsers("SELECT COUNT(*) FROM users");
     if (checkUsers.next() && checkUsers.value(0).toInt() > 0) {
