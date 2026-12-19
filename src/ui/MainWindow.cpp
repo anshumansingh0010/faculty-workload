@@ -1,10 +1,12 @@
 #include "MainWindow.h"
 #include "ChangePasswordDialog.h"
+#include "LoginView.h"
 #include "PdfReportService.h"
 #include "ThemeManager.h"
 #include "db/AssignmentRepository.h"
 #include "db/AuditRepository.h"
 #include "db/CatalogRepository.h"
+#include "db/DatabaseManager.h"
 #include "db/FacultyRepository.h"
 #include "services/ExportImportService.h"
 #include "services/WorkloadService.h"
@@ -16,62 +18,155 @@
 #include "pages/SchedulerPage.h"
 #include "pages/TimetablePage.h"
 
+#include <QButtonGroup>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPropertyAnimation>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-MainWindow::MainWindow(const UserAccount &currentUser, QWidget *parent)
-    : QMainWindow(parent), m_user(currentUser) {
-    ThemeManager::applyToWidget(this);
-    setupUi();
-    applyRbacPolicies();
-    refreshAll();
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
+    setWindowTitle("Academic Workload & Timetable ERP v4.0");
+    resize(1380, 840);
+    setWindowState(Qt::WindowMaximized);
+
+    rootStack = new QStackedWidget(this);
+    setCentralWidget(rootStack);
+
+    loginView = new LoginView(this);
+    rootStack->addWidget(loginView);
+    rootStack->setCurrentWidget(loginView);
+
+    connect(loginView, &LoginView::authenticated, this, &MainWindow::onUserAuthenticated);
 }
 
-void MainWindow::setupUi() {
-    setWindowTitle("Academic Workload & Timetable ERP v4.0");
-    resize(1360, 820);
+void MainWindow::onUserAuthenticated(const UserAccount &user) {
+    m_user = user;
+    m_sidebarCollapsed = false;
 
-    auto *central = new QWidget(this);
-    setCentralWidget(central);
+    if (workspaceWidget) {
+        rootStack->removeWidget(workspaceWidget);
+        workspaceWidget->deleteLater();
+        workspaceWidget = nullptr;
+    }
 
-    auto *rootLayout = new QHBoxLayout(central);
-    rootLayout->setSpacing(0);
-    rootLayout->setContentsMargins(0, 0, 0, 0);
+    workspaceWidget = buildWorkspaceUi(m_user);
+    rootStack->addWidget(workspaceWidget);
+    applyRbacPolicies();
+    refreshAll();
+    rootStack->setCurrentWidget(workspaceWidget);
+}
 
-    auto *sidebar = new QFrame();
-    sidebar->setObjectName("Sidebar");
-    sidebar->setFixedWidth(235);
-    auto *sideLayout = new QVBoxLayout(sidebar);
-    sideLayout->setContentsMargins(14, 20, 14, 18);
-    sideLayout->setSpacing(6);
+QWidget* MainWindow::buildWorkspaceUi(const UserAccount &user) {
+    auto *container = new QWidget(this);
+    auto *outerLayout = new QVBoxLayout(container);
+    outerLayout->setSpacing(0);
+    outerLayout->setContentsMargins(0, 0, 0, 0);
+
+    // ========================================================================
+    // TOP UTILITY BAR
+    // ========================================================================
+    auto *topBar = new QFrame();
+    topBar->setObjectName("TopBar");
+    topBar->setFixedHeight(46);
+    auto *topLayout = new QHBoxLayout(topBar);
+    topLayout->setContentsMargins(10, 6, 12, 6);
+    topLayout->setSpacing(8);
+
+    auto *hamburgerBtn = new QPushButton("☰");
+    hamburgerBtn->setProperty("class", "SecondaryBtn");
+    hamburgerBtn->setFixedSize(32, 28);
+    hamburgerBtn->setToolTip("Toggle navigation sidebar");
+    hamburgerBtn->setCursor(Qt::PointingHandCursor);
 
     auto *brandLabel = new QLabel("ACADEMIC ERP");
-    brandLabel->setStyleSheet("color: #38BDF8; font-size: 16px; font-weight: bold; letter-spacing: 1px;");
+    brandLabel->setStyleSheet("color: #1E293B; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;");
 
-    QString roleBadgeText = m_user.role.toUpper();
-    if (m_user.role == "HOD") {
-        roleBadgeText += " • " + m_user.department;
+    semesterFilterCombo = new QComboBox();
+    semesterFilterCombo->addItem("All Semesters");
+    semesterFilterCombo->setMinimumWidth(130);
+
+    deptFilterCombo = new QComboBox();
+    deptFilterCombo->addItem("All Departments");
+    deptFilterCombo->setMinimumWidth(150);
+
+    searchEdit = new QLineEdit();
+    searchEdit->setPlaceholderText("Search faculty, course, room...");
+    searchEdit->setClearButtonEnabled(true);
+    searchEdit->setMinimumWidth(190);
+    searchEdit->setMaximumWidth(240);
+
+    auto *sampleBtn = new QPushButton("Load Sample Data");
+    sampleBtn->setProperty("class", "SecondaryBtn");
+    sampleBtn->setCursor(Qt::PointingHandCursor);
+    if (user.role != "Admin") sampleBtn->hide();
+
+    auto *importBtn = new QPushButton("Import CSV");
+    importBtn->setProperty("class", "SecondaryBtn");
+    importBtn->setCursor(Qt::PointingHandCursor);
+    if (user.role == "Faculty") importBtn->hide();
+
+    auto *exportBtn = new QPushButton("Export Report");
+    exportBtn->setProperty("class", "SecondaryBtn");
+    exportBtn->setCursor(Qt::PointingHandCursor);
+    auto *exportMenu = new QMenu(exportBtn);
+    exportMenu->addAction("Workload Summary (CSV)", this, &MainWindow::onExportWorkloadCsv);
+    exportMenu->addAction("Course Assignments (CSV)", this, &MainWindow::onExportAssignmentsCsv);
+    if (user.role == "Admin") {
+        exportMenu->addAction("Audit Logs (CSV)", this, &MainWindow::onExportAuditCsv);
     }
-    auto *roleBadge = new QLabel(roleBadgeText);
-    roleBadge->setStyleSheet(
-        "background-color: #1E293B; color: #93C5FD; padding: 4px 8px; "
-        "border-radius: 5px; font-size: 11px; font-weight: bold;"
-    );
+    exportMenu->addSeparator();
+    exportMenu->addAction("Workload Summary Report (PDF)", this, &MainWindow::onExportWorkloadPdf);
+    exportMenu->addAction("Current Timetable (PDF)", this, &MainWindow::onExportTimetablePdf);
+    exportBtn->setMenu(exportMenu);
 
-    sideLayout->addWidget(brandLabel);
-    sideLayout->addWidget(roleBadge);
-    sideLayout->addSpacing(16);
+    auto *semLbl = new QLabel("Semester:");
+    semLbl->setProperty("class", "MutedLabel");
+    auto *deptLbl = new QLabel("Dept:");
+    deptLbl->setProperty("class", "MutedLabel");
 
-    navButtonGroup = new QButtonGroup(this);
+    topLayout->addWidget(hamburgerBtn);
+    topLayout->addWidget(brandLabel);
+    topLayout->addSpacing(12);
+    topLayout->addWidget(semLbl);
+    topLayout->addWidget(semesterFilterCombo);
+    topLayout->addWidget(deptLbl);
+    topLayout->addWidget(deptFilterCombo);
+    topLayout->addWidget(searchEdit);
+    topLayout->addStretch();
+    topLayout->addWidget(sampleBtn);
+    topLayout->addWidget(importBtn);
+    topLayout->addWidget(exportBtn);
+
+    outerLayout->addWidget(topBar);
+
+    // ========================================================================
+    // BODY: COLLAPSIBLE LEFT SIDEBAR + WORKSPACE STACK
+    // ========================================================================
+    auto *bodyRow = new QHBoxLayout();
+    bodyRow->setSpacing(0);
+    bodyRow->setContentsMargins(0, 0, 0, 0);
+
+    sidebarFrame = new QFrame();
+    sidebarFrame->setObjectName("Sidebar");
+    sidebarFrame->setMinimumWidth(205);
+    sidebarFrame->setMaximumWidth(205);
+    auto *sideLayout = new QVBoxLayout(sidebarFrame);
+    sideLayout->setContentsMargins(8, 12, 8, 10);
+    sideLayout->setSpacing(3);
+
+    navButtonGroup = new QButtonGroup(container);
     navButtonGroup->setExclusive(true);
 
     auto addNavButton = [&](const QString &text, int index) -> QPushButton* {
@@ -84,18 +179,18 @@ void MainWindow::setupUi() {
         return btn;
     };
 
-    auto *btnDash = addNavButton("1. Dashboard & Summary", 0);
-    addNavButton("2. Course Scheduler", 1);
-    addNavButton("3. Weekly Timetable", 2);
-    addNavButton("4. Leave & Load Requests", 3);
-    auto *btnCatalog = addNavButton("5. Academic Catalogs", 4);
-    auto *btnUsers = addNavButton("6. User Management", 5);
-    auto *btnAudit = addNavButton("7. System Audit Logs", 6);
+    auto *btnDash = addNavButton("Dashboard & Workload", 0);
+    addNavButton("Course Scheduler", 1);
+    addNavButton("Weekly Timetable", 2);
+    addNavButton("Leave & Load Requests", 3);
+    auto *btnCatalog = addNavButton("Academic Catalogs", 4);
+    auto *btnUsers = addNavButton("User Management", 5);
+    auto *btnAudit = addNavButton("System Audit Logs", 6);
 
-    if (m_user.role == "Faculty") {
+    if (user.role == "Faculty") {
         btnCatalog->hide();
     }
-    if (m_user.role != "Admin") {
+    if (user.role != "Admin") {
         btnUsers->hide();
         btnAudit->hide();
     }
@@ -104,33 +199,31 @@ void MainWindow::setupUi() {
     sideLayout->addStretch();
 
     auto *userCard = new QFrame();
-    userCard->setStyleSheet("background-color: #1E293B; border-radius: 8px; padding: 8px;");
+    userCard->setStyleSheet(
+        "background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 4px; padding: 8px;"
+    );
     auto *userCardLayout = new QVBoxLayout(userCard);
-    userCardLayout->setSpacing(4);
+    userCardLayout->setContentsMargins(4, 4, 4, 4);
+    userCardLayout->setSpacing(5);
 
-    const QString displayName = m_user.linkedFacultyName.isEmpty() ? m_user.username : m_user.linkedFacultyName;
+    const QString displayName = user.linkedFacultyName.isEmpty() ? user.username : user.linkedFacultyName;
     auto *userNameLbl = new QLabel(displayName);
-    userNameLbl->setStyleSheet("color: #F8FAFC; font-weight: bold; font-size: 12px;");
+    userNameLbl->setStyleSheet("color: #1E293B; font-weight: 600; font-size: 12px; border: none;");
     userNameLbl->setWordWrap(true);
 
-    auto *userSubLbl = new QLabel("User: @" + m_user.username);
-    userSubLbl->setStyleSheet("color: #94A3B8; font-size: 11px;");
+    QString roleBadgeText = user.role;
+    if (user.role == "HOD") roleBadgeText += " • " + user.department;
+    auto *userSubLbl = new QLabel("@" + user.username + " (" + roleBadgeText + ")");
+    userSubLbl->setStyleSheet("color: #475569; font-size: 11px; border: none;");
+    userSubLbl->setWordWrap(true);
 
     auto *changePwdBtn = new QPushButton("Change Password");
+    changePwdBtn->setProperty("class", "SecondaryBtn");
     changePwdBtn->setCursor(Qt::PointingHandCursor);
-    changePwdBtn->setStyleSheet(
-        "QPushButton { background-color: #1E3A8A; color: #F8FAFC; border: none; "
-        "border-radius: 6px; padding: 6px; font-weight: bold; font-size: 11px; margin-top: 4px; }"
-        "QPushButton:hover { background-color: #2563EB; }"
-    );
 
     auto *logoutBtn = new QPushButton("Logout / Switch Role");
+    logoutBtn->setProperty("class", "DangerBtn");
     logoutBtn->setCursor(Qt::PointingHandCursor);
-    logoutBtn->setStyleSheet(
-        "QPushButton { background-color: #334155; color: #F8FAFC; border: none; "
-        "border-radius: 6px; padding: 7px; font-weight: bold; font-size: 11px; margin-top: 2px; }"
-        "QPushButton:hover { background-color: #DC2626; }"
-    );
 
     userCardLayout->addWidget(userNameLbl);
     userCardLayout->addWidget(userSubLbl);
@@ -138,74 +231,20 @@ void MainWindow::setupUi() {
     userCardLayout->addWidget(logoutBtn);
     sideLayout->addWidget(userCard);
 
-    auto *rightContainer = new QWidget();
-    auto *rightLayout = new QVBoxLayout(rightContainer);
-    rightLayout->setContentsMargins(18, 14, 18, 14);
-    rightLayout->setSpacing(12);
-
-    auto *headerFrame = new QFrame();
-    headerFrame->setProperty("class", "Card");
-    auto *headerLayout = new QHBoxLayout(headerFrame);
-    headerLayout->setContentsMargins(14, 10, 14, 10);
-
-    pageTitleLabel = new QLabel("Dashboard & Workload Summary");
-    pageTitleLabel->setStyleSheet("font-size: 17px; font-weight: bold;");
-
-    semesterFilterCombo = new QComboBox();
-    semesterFilterCombo->addItem("All Semesters");
-
-    deptFilterCombo = new QComboBox();
-    deptFilterCombo->addItem("All Departments");
-
-    searchEdit = new QLineEdit();
-    searchEdit->setPlaceholderText("Search faculty, course, room...");
-    searchEdit->setClearButtonEnabled(true);
-    searchEdit->setMaximumWidth(210);
-
-    auto *themeBtn = new QPushButton(
-        ThemeManager::currentTheme() == ThemeManager::Theme::Dark ? "Light Mode" : "Dark Mode"
-    );
-    themeBtn->setProperty("class", "SecondaryBtn");
-
-    auto *importBtn = new QPushButton("Import CSV...");
-    importBtn->setProperty("class", "SecondaryBtn");
-    if (m_user.role == "Faculty") importBtn->hide();
-
-    auto *exportBtn = new QPushButton("Export");
-    exportBtn->setProperty("class", "SecondaryBtn");
-    auto *exportMenu = new QMenu(exportBtn);
-    exportMenu->addAction("Workload Summary (CSV)", this, &MainWindow::onExportWorkloadCsv);
-    exportMenu->addAction("Course Assignments (CSV)", this, &MainWindow::onExportAssignmentsCsv);
-    if (m_user.role == "Admin") {
-        exportMenu->addAction("Audit Logs (CSV)", this, &MainWindow::onExportAuditCsv);
-    }
-    exportMenu->addSeparator();
-    exportMenu->addAction("Workload Summary Report (PDF)", this, &MainWindow::onExportWorkloadPdf);
-    exportMenu->addAction("Current Timetable (PDF)", this, &MainWindow::onExportTimetablePdf);
-    exportBtn->setMenu(exportMenu);
-
-    headerLayout->addWidget(pageTitleLabel);
-    headerLayout->addStretch();
-    headerLayout->addWidget(new QLabel("Semester:"));
-    headerLayout->addWidget(semesterFilterCombo);
-    headerLayout->addWidget(new QLabel("Dept:"));
-    headerLayout->addWidget(deptFilterCombo);
-    headerLayout->addWidget(searchEdit);
-    headerLayout->addWidget(themeBtn);
-    headerLayout->addWidget(importBtn);
-    headerLayout->addWidget(exportBtn);
-
-    rightLayout->addWidget(headerFrame);
+    auto *contentWrapper = new QWidget();
+    auto *contentLayout = new QVBoxLayout(contentWrapper);
+    contentLayout->setContentsMargins(12, 10, 12, 10);
+    contentLayout->setSpacing(8);
 
     pageStack = new QStackedWidget();
-    rightLayout->addWidget(pageStack, 1);
+    contentLayout->addWidget(pageStack, 1);
 
-    dashboardPage = new DashboardPage(m_user);
-    schedulerPage = new SchedulerPage(m_user);
-    timetablePage = new TimetablePage(m_user);
-    requestsPage = new RequestsPage(m_user);
-    catalogPage = new CatalogPage(m_user);
-    adminUsersPage = new AdminUsersPage(m_user);
+    dashboardPage = new DashboardPage(user);
+    schedulerPage = new SchedulerPage(user);
+    timetablePage = new TimetablePage(user);
+    requestsPage = new RequestsPage(user);
+    catalogPage = new CatalogPage(user);
+    adminUsersPage = new AdminUsersPage(user);
     auditPage = new AuditPage();
 
     pageStack->addWidget(dashboardPage);
@@ -216,9 +255,11 @@ void MainWindow::setupUi() {
     pageStack->addWidget(adminUsersPage);
     pageStack->addWidget(auditPage);
 
-    rootLayout->addWidget(sidebar);
-    rootLayout->addWidget(rightContainer, 1);
+    bodyRow->addWidget(sidebarFrame);
+    bodyRow->addWidget(contentWrapper, 1);
+    outerLayout->addLayout(bodyRow, 1);
 
+    connect(hamburgerBtn, &QPushButton::clicked, this, &MainWindow::onToggleSidebar);
     connect(navButtonGroup, QOverload<int>::of(&QButtonGroup::idClicked),
             this, &MainWindow::onNavigationChanged);
     connect(changePwdBtn, &QPushButton::clicked, this, [this]() {
@@ -229,10 +270,7 @@ void MainWindow::setupUi() {
     connect(semesterFilterCombo, &QComboBox::currentTextChanged, this, &MainWindow::refreshAll);
     connect(deptFilterCombo, &QComboBox::currentTextChanged, this, &MainWindow::refreshAll);
     connect(searchEdit, &QLineEdit::textChanged, this, &MainWindow::refreshAll);
-    connect(themeBtn, &QPushButton::clicked, this, [this, themeBtn]() {
-        onToggleTheme();
-        themeBtn->setText(ThemeManager::currentTheme() == ThemeManager::Theme::Dark ? "Light Mode" : "Dark Mode");
-    });
+    connect(sampleBtn, &QPushButton::clicked, this, &MainWindow::onLoadSampleData);
     connect(importBtn, &QPushButton::clicked, this, &MainWindow::onImportCsv);
 
     connect(dashboardPage, &DashboardPage::dataChanged, this, &MainWindow::refreshAll);
@@ -240,6 +278,33 @@ void MainWindow::setupUi() {
     connect(requestsPage, &RequestsPage::dataChanged, this, &MainWindow::refreshAll);
     connect(catalogPage, &CatalogPage::dataChanged, this, &MainWindow::refreshAll);
     connect(adminUsersPage, &AdminUsersPage::dataChanged, this, &MainWindow::refreshAll);
+
+    return container;
+}
+
+void MainWindow::onToggleSidebar() {
+    if (!sidebarFrame) return;
+    m_sidebarCollapsed = !m_sidebarCollapsed;
+    const int startW = sidebarFrame->width();
+    const int endW = m_sidebarCollapsed ? 0 : 205;
+
+    auto *animMin = new QPropertyAnimation(sidebarFrame, "minimumWidth", this);
+    animMin->setDuration(160);
+    animMin->setStartValue(startW);
+    animMin->setEndValue(endW);
+    animMin->start(QAbstractAnimation::DeleteWhenStopped);
+
+    auto *animMax = new QPropertyAnimation(sidebarFrame, "maximumWidth", this);
+    animMax->setDuration(160);
+    animMax->setStartValue(startW);
+    animMax->setEndValue(endW);
+    animMax->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void MainWindow::onLoadSampleData() {
+    DatabaseManager::loadSampleData();
+    refreshAll();
+    QMessageBox::information(this, "Sample Data", "Sample academic dataset is verified/loaded.");
 }
 
 void MainWindow::applyRbacPolicies() {
@@ -253,28 +318,35 @@ void MainWindow::applyRbacPolicies() {
 }
 
 void MainWindow::onNavigationChanged(int pageIndex) {
-    pageStack->setCurrentIndex(pageIndex);
-    const QStringList titles = {
-        "Dashboard & Workload Summary",
-        "Course Scheduler & Clash Detection",
-        "Weekly Faculty Timetable Matrix",
-        "Leave & Workload Adjustment Requests",
-        "Academic Catalogs (Semesters, Courses, Rooms, Weights)",
-        "RBAC User & Role Management",
-        "System Security & Activity Audit Log"
-    };
-    if (pageIndex >= 0 && pageIndex < titles.size()) {
-        pageTitleLabel->setText(titles[pageIndex]);
+    if (pageStack) {
+        pageStack->setCurrentIndex(pageIndex);
     }
 }
 
 void MainWindow::onLogout() {
     AuditRepository::logAudit(m_user.username, m_user.role, "LOGOUT", "User signed out of session.");
-    m_logoutRequested = true;
-    close();
+    m_user = UserAccount{};
+
+    loginView->resetForm();
+    rootStack->setCurrentWidget(loginView);
+
+    if (workspaceWidget) {
+        rootStack->removeWidget(workspaceWidget);
+        workspaceWidget->deleteLater();
+        workspaceWidget = nullptr;
+    }
+    sidebarFrame = nullptr;
+    dashboardPage = nullptr;
+    schedulerPage = nullptr;
+    timetablePage = nullptr;
+    requestsPage = nullptr;
+    catalogPage = nullptr;
+    adminUsersPage = nullptr;
+    auditPage = nullptr;
 }
 
 void MainWindow::populateDepartmentFilter() {
+    if (!semesterFilterCombo || !deptFilterCombo) return;
     const QString curSem = semesterFilterCombo->currentText();
     semesterFilterCombo->blockSignals(true);
     semesterFilterCombo->clear();
@@ -304,6 +376,7 @@ void MainWindow::populateDepartmentFilter() {
 }
 
 void MainWindow::refreshAll() {
+    if (!workspaceWidget) return;
     populateDepartmentFilter();
 
     const QString sem = semesterFilterCombo->currentText();
@@ -327,15 +400,6 @@ void MainWindow::refreshAll() {
         adminUsersPage->refresh(FacultyRepository::getFacultyList());
         auditPage->refresh();
     }
-}
-
-void MainWindow::onToggleTheme() {
-    const auto next = (ThemeManager::currentTheme() == ThemeManager::Theme::Dark)
-        ? ThemeManager::Theme::Light
-        : ThemeManager::Theme::Dark;
-    ThemeManager::setTheme(next);
-    ThemeManager::applyToWidget(this);
-    refreshAll();
 }
 
 void MainWindow::onExportWorkloadCsv() {

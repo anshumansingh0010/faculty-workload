@@ -2,13 +2,15 @@
 #define MAINWINDOW_H
 
 #include "models/Models.h"
-#include <QButtonGroup>
-#include <QComboBox>
-#include <QLabel>
-#include <QLineEdit>
 #include <QMainWindow>
-#include <QStackedWidget>
 
+class QButtonGroup;
+class QComboBox;
+class QFrame;
+class QLabel;
+class QLineEdit;
+class QStackedWidget;
+class LoginView;
 class DashboardPage;
 class SchedulerPage;
 class TimetablePage;
@@ -21,13 +23,14 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(const UserAccount &currentUser, QWidget *parent = nullptr);
-    bool isLogoutRequested() const { return m_logoutRequested; }
+    explicit MainWindow(QWidget *parent = nullptr);
 
 private slots:
+    void onUserAuthenticated(const UserAccount &user);
+    void onToggleSidebar();
+    void onLoadSampleData();
     void onNavigationChanged(int pageIndex);
     void onLogout();
-    void onToggleTheme();
     void onExportWorkloadCsv();
     void onExportAssignmentsCsv();
     void onExportAuditCsv();
@@ -37,27 +40,32 @@ private slots:
     void refreshAll();
 
 private:
-    void setupUi();
+    QWidget* buildWorkspaceUi(const UserAccount &user);
     void applyRbacPolicies();
     void populateDepartmentFilter();
 
+    QStackedWidget *rootStack = nullptr;
+    LoginView *loginView = nullptr;
+    QWidget *workspaceWidget = nullptr;
+
     UserAccount m_user;
-    bool m_logoutRequested = false;
 
-    QButtonGroup *navButtonGroup;
-    QStackedWidget *pageStack;
-    QLabel *pageTitleLabel;
-    QComboBox *semesterFilterCombo;
-    QComboBox *deptFilterCombo;
-    QLineEdit *searchEdit;
+    QFrame *sidebarFrame = nullptr;
+    bool m_sidebarCollapsed = false;
 
-    DashboardPage *dashboardPage;
-    SchedulerPage *schedulerPage;
-    TimetablePage *timetablePage;
-    RequestsPage *requestsPage;
-    CatalogPage *catalogPage;
-    AdminUsersPage *adminUsersPage;
-    AuditPage *auditPage;
+    QButtonGroup *navButtonGroup = nullptr;
+    QStackedWidget *pageStack = nullptr;
+    QComboBox *semesterFilterCombo = nullptr;
+    QComboBox *deptFilterCombo = nullptr;
+    QLineEdit *searchEdit = nullptr;
+
+    DashboardPage *dashboardPage = nullptr;
+    SchedulerPage *schedulerPage = nullptr;
+    TimetablePage *timetablePage = nullptr;
+    RequestsPage *requestsPage = nullptr;
+    CatalogPage *catalogPage = nullptr;
+    AdminUsersPage *adminUsersPage = nullptr;
+    AuditPage *auditPage = nullptr;
 };
 
 #endif // MAINWINDOW_H

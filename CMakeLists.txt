@@ -55,8 +55,8 @@ add_executable(FacultyWorkloadSystem
     src/ui/ThemeManager.cpp
     src/ui/PdfReportService.h
     src/ui/PdfReportService.cpp
-    src/ui/LoginDialog.h
-    src/ui/LoginDialog.cpp
+    src/ui/LoginView.h
+    src/ui/LoginView.cpp
     src/ui/ChangePasswordDialog.h
     src/ui/ChangePasswordDialog.cpp
     src/ui/MainWindow.h

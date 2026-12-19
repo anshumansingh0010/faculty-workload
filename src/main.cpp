@@ -2,14 +2,15 @@
 #include <QMessageBox>
 #include <QStyleFactory>
 #include "db/DatabaseManager.h"
-#include "ui/LoginDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/ThemeManager.h"
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName("AcademicERP");
     app.setApplicationName("FacultyWorkloadSystem");
     QApplication::setStyle(QStyleFactory::create("Fusion"));
+    ThemeManager::applyToApplication(app);
 
     if (!DatabaseManager::init()) {
         QMessageBox::critical(nullptr, "Startup Error",
@@ -17,21 +18,10 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    while (true) {
-        LoginDialog login;
-        if (login.exec() != QDialog::Accepted) {
-            break;
-        }
-
-        MainWindow window(login.authenticatedUser());
-        window.show();
-        app.exec();
-
-        if (!window.isLogoutRequested()) {
-            break;
-        }
-    }
+    MainWindow window;
+    window.show();
+    const int exitCode = app.exec();
 
     DatabaseManager::close();
-    return 0;
+    return exitCode;
 }
